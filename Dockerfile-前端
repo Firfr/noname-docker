@@ -1,0 +1,53 @@
+# 处理文件
+FROM debian:13.1-slim AS build
+
+## 设置工作目录
+WORKDIR /app
+
+## 复制原码
+COPY noname-1.10.17.4.1 /app
+
+## 复制Win端口转发软件
+
+COPY ppgui-net451-1.4.2.zip /app/
+
+## 删除无关文件
+RUN rm -f /app/.gitignore  && \
+    rm -f /app/.eslintrc.json  && \
+    rm -f /app/.prettierrc  && \
+    rm -f /app/.editorconfig  && \
+    rm -f /app/.mise.toml  && \
+    rm -f /app/deno.json  && \
+    rm -f /app/CODE_OF_CONDUCT.md  && \
+    rm -f /app/CONTRIBUTING.md  && \
+    rm -f /app/eslint.config.mjs  && \
+    rm -f /app/prettier.config.mjs  && \
+    rm -f /app/LICENSE  && \
+    rm -f /app/README.md  && \
+    rm -f /app/noname-server.exe  && \
+    rm -rf /app/.github  && \
+    rm -rf /app/docs
+
+## 设置权限
+RUN chmod -R 777 /app
+
+
+# 最终镜像
+FROM joseluisq/static-web-server:2.39.0
+
+# 静态文件路径 /public
+COPY --from=build /app /public
+
+# 设置端口
+ENV SERVER_PORT=5161
+
+# 暴露端口
+EXPOSE 5161
+
+LABEL 原项目地址="https://github.com/libnoname/noname"
+LABEL 镜像制作者="https://space.bilibili.com/17547201"
+LABEL GitHub主页="https://github.com/Firfr/noname-docker"
+LABEL Gitee主页="https://gitee.com/firfe/noname-docker"
+
+# docker buildx build -f Dockerfile-前端 --platform linux/amd64 --tag firfe/noname:web-1.10.17.4.1 --load .
+# docker buildx build -f Dockerfile-前端 --platform linux/arm64 --tag firfe/noname:web-1.10.17.4.1-arm64 --load .

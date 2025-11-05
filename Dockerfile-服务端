@@ -1,0 +1,24 @@
+FROM node:22.21.1-alpine3.22
+
+## 设置工作目录
+WORKDIR /app
+
+## 换源 安装依赖
+
+RUN npm config set registry https://registry.npmmirror.com && \
+    npm install --omit=dev \
+    express@4.18.2 minimist ws@1.0.1 \
+    options@0.0.6 ultron@1.0.2 \
+    undici-types@5.26.5 @types/node@20.10.6
+
+## 复制服务端原码
+COPY noname-1.10.17.4.1/game /app/game
+
+## 设置启动命令
+ENTRYPOINT [ "node", "game/server.js" ]
+
+# 暴露端口
+EXPOSE 8080
+
+# docker buildx build -f Dockerfile-服务端 --platform linux/amd64 --tag firfe/noname:server-1.10.17.4.1 --load .
+# docker buildx build -f Dockerfile-服务端 --platform linux/arm64 --tag firfe/noname:server-1.10.17.4.1-arm64 --load .
