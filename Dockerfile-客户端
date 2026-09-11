@@ -1,0 +1,19 @@
+FROM docker.code.firfe.work/node:22.22.0-alpine3.23
+
+ENV NPM_CONFIG_REGISTRY=https://registry.npmmirror.com
+
+# 复制客户端启动文件
+COPY 源码/packages/fs/package.json /app/package.json
+COPY 源码/packages/fs/dist /app/dist
+
+WORKDIR /app
+
+# 安装未编译依赖
+RUN npm add -D minimist@1.2.8
+
+# 复制客户端静态资源
+COPY 静态资源 /web
+
+EXPOSE 8089
+
+ENTRYPOINT ["node", "dist/entry.cjs", "--dirname=/web"]

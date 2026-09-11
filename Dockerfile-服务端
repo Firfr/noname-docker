@@ -1,24 +1,61 @@
-FROM node:22.21.1-alpine3.22
+# 基础环境准备
+FROM docker.code.firfe.work/node:22.22.0-alpine3.23 AS base
 
-## 设置工作目录
+# 设置 pmpm 全局目录
+ENV PNPM_HOME="/pnpm" \
+    PATH="$PNPM_HOME:$PATH" \
+    COREPACK_NPM_REGISTRY=https://npm.firfe.de5.net \
+    NPM_CONFIG_REGISTRY=https://npm.firfe.de5.net \
+    pnpm_config_registry=https://npm.firfe.de5.net
+
+# 安装 pnpm
+RUN set -eux \
+    && corepack enable \
+    && corepack prepare pnpm@10 --activate \
+    && pnpm --version
+
+COPY ./源码/packages/server /app
 WORKDIR /app
 
-## 换源 安装依赖
+# 生产依赖安装
+FROM base AS prod-deps
 
-RUN npm config set registry https://registry.npmmirror.com && \
-    npm install --omit=dev \
-    express@4.18.2 minimist ws@1.0.1 \
-    options@0.0.6 ultron@1.0.2 \
-    undici-types@5.26.5 @types/node@20.10.6
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    set -eux \
+    && pnpm install --prod --frozen-lockfile --config.confirm-modules-purge=false
+# 将 pnpm 的全局 store 挂载为 BuildKit 缓存。
+#   即使容器重建，已下载的包也不会重新下载，极大加速构建。
+# --prod：只安装生产依赖
+# --frozen-lockfile：确保 package.json 和 pnpm-lock.yaml 严格一致，
+#   不一致则报错，防止意外升级依赖。
+# --config.confirm-modules-purge=false：禁止 pnpm 在安装前清理 node_modules
+#   （在 Docker 中通常是空的，清理反而浪费时间或报错）。
 
-## 复制服务端原码
-COPY noname-1.10.17.4.1/game /app/game
+# 编译
+FROM base AS build
+RUN --mount=type=cache,id=pnpm,target=/pnpm/store \
+    set -eux \
+    && pnpm install --frozen-lockfile --config.confirm-modules-purge=false \
+    && pnpm run build
 
-## 设置启动命令
-ENTRYPOINT [ "node", "game/server.js" ]
+# 最终镜像
+FROM docker.code.firfe.work/node:22.22.0-alpine3.23
 
-# 暴露端口
-EXPOSE 8080
+# 复制依赖
+COPY --from=prod-deps --chmod=777 /app/node_modules /app/node_modules
+# 复制编译后文件
+COPY --from=build --chmod=777 /app/dist /app/dist
 
-# docker buildx build -f Dockerfile-服务端 --platform linux/amd64 --tag firfe/noname:server-1.10.17.4.1 --load .
-# docker buildx build -f Dockerfile-服务端 --platform linux/arm64 --tag firfe/noname:server-1.10.17.4.1-arm64 --load .
+# # 设置权限 Alpine 系统不适用
+# RUN set -eux \
+#     && groupadd --system --gid 999 nonroot \
+#     && useradd --system --gid 999 --uid 999 -m appuser \
+#     && chown -R appuser:nonroot /app/
+
+# # 切换用户
+# USER appuser
+
+EXPOSE 8082
+WORKDIR /app
+
+ENTRYPOINT ["node", "dist/cli.js"]
